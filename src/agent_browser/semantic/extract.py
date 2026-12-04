@@ -146,15 +146,20 @@ SEMANTIC_EXTRACT_JS = r"""
   for (const el of candidates) {
     const rect = el.getBoundingClientRect();
     const visible = isVisible(el);
+    // Password / card / one-time-code inputs: never expose what was typed (snapshots feed LLM prompts and logs).
+    const inputType = (el.getAttribute('type') || '').toLowerCase();
+    const autoc = (el.getAttribute('autocomplete') || '').toLowerCase().split(/\s+/);
+    const secret = el.tagName === 'INPUT' && (inputType === 'password' ||
+      ['current-password', 'new-password', 'one-time-code', 'cc-number', 'cc-csc'].some((t) => autoc.includes(t)));
     const attrs = {};
     for (const a of el.attributes) {
       if (a.name === 'data-agent-id') continue;
-      attrs[a.name] = a.value;
+      attrs[a.name] = (secret && a.name === 'value' && a.value) ? '***' : a.value;
     }
 
     let text = '';
     if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
-      text = (el.getAttribute('placeholder') || el.value || '').toString();
+      text = (el.getAttribute('placeholder') || (secret ? '' : el.value) || '').toString();
     } else if (el.tagName === 'IMG') {
       text = (el.getAttribute('alt') || '').toString();
     } else {
@@ -199,7 +204,8 @@ SEMANTIC_EXTRACT_JS = r"""
       name: name,
       description: el.getAttribute('aria-description') || el.getAttribute('aria-describedby') || null,
       attributes: attrs,
-      value: ('value' in el && el.value !== undefined && el.tagName !== 'LI') ? String(el.value) : null,
+      value: ('value' in el && el.value !== undefined && el.tagName !== 'LI')
+        ? (secret ? (el.value ? '***' : '') : String(el.value)) : null,
       checked: ('checked' in el && (el.type === 'checkbox' || el.type === 'radio' || el.getAttribute('role') === 'checkbox'))
         ? Boolean(el.checked) : null,
       visible: visible,
