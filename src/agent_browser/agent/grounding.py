@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 from enum import Enum
-from typing import Any, Iterable
+from typing import Iterable
 
 from agent_browser.models.element import Element
 
@@ -59,7 +59,6 @@ def element_region_score(el: Element, scope: FindScope) -> float:
     tag = (el.type or "").lower()
     href = el.attributes.get("href") or ""
     cls = el.attributes.get("class") or ""
-    pid = el.parent_id
 
     navish = role in _NAV_ROLES or tag in _NAV_TAGS
     mainish = role in _MAIN_ROLES or tag in _MAIN_TAGS
