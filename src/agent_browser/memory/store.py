@@ -10,6 +10,7 @@ from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 
 class MemoryStore:
@@ -164,7 +165,29 @@ class MemoryStore:
                     (self.session_id, safe["timestamp"], json.dumps(safe, default=str)),
                 )
 
+    @classmethod
+    def mask_url(cls, url: str) -> str:
+        """Hide ``user:pass@`` credentials and sensitive query values (``?token=...``) in a URL."""
+        try:
+            parts = urlsplit(url)
+        except ValueError:
+            return url
+        netloc = parts.netloc
+        if "@" in netloc:
+            netloc = "***@" + netloc.rsplit("@", 1)[1]
+        query = parts.query
+        if query:
+            pairs = parse_qsl(query, keep_blank_values=True)
+            if any(cls._is_sensitive(k) for k, _ in pairs):
+                query = urlencode(
+                    [(k, "***" if cls._is_sensitive(k) else v) for k, v in pairs], safe="*"
+                )
+        if netloc == parts.netloc and query == parts.query:
+            return url
+        return urlunsplit((parts.scheme, netloc, parts.path, query, parts.fragment))
+
     def log_url(self, url: str) -> None:
+        url = self.mask_url(url)
         entry = {"url": url, "timestamp": time.time()}
         self._urls.append(entry)
         if self._db_path:
