@@ -191,7 +191,8 @@ class MemoryStore:
         return {
             "session_id": self.session_id,
             "kv": public_kv,
-            "recent_actions": self._actions[-max_actions:],
+            # [-0:] would return *every* action, so handle max_actions <= 0 explicitly.
+            "recent_actions": self._actions[-max_actions:] if max_actions > 0 else [],
             "visited_urls": [u["url"] if isinstance(u, dict) else u for u in self._urls][-50:],
             "forms": self._forms,
         }
