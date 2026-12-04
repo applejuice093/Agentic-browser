@@ -20,7 +20,19 @@ class MemoryStore:
     Sensitive keys (password, secret, token, …) are masked in history logs.
     """
 
-    SENSITIVE_KEYWORDS = ("password", "passwd", "secret", "token", "api_key", "credit")
+    SENSITIVE_KEYWORDS = (
+        "password",
+        "passwd",
+        "secret",
+        "token",
+        "api_key",
+        "apikey",
+        "credit",
+        "credential",  # e.g. X-Amz-Credential in presigned URLs
+        "signature",  # e.g. X-Amz-Signature
+        "cvv",
+        "cvc",
+    )
 
     def __init__(
         self,
