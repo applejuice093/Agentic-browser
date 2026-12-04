@@ -41,6 +41,16 @@ if TYPE_CHECKING:
 
 WaitUntil = Literal["commit", "domcontentloaded", "load", "networkidle"]
 
+# Inputs whose typed value must never be logged (password, card number/CVC, one-time codes).
+_SECRET_FIELD_JS = """
+(el) => {
+  const type = (el.getAttribute && (el.getAttribute('type') || '')).toLowerCase();
+  const ac = (el.getAttribute && (el.getAttribute('autocomplete') || '')).toLowerCase();
+  const secretAc = ['current-password', 'new-password', 'one-time-code', 'cc-number', 'cc-csc'];
+  return type === 'password' || secretAc.some((t) => ac.split(/\\s+/).includes(t));
+}
+"""
+
 
 class Page:
     """
@@ -397,12 +407,14 @@ class Page:
                 length=len(text),
             )
         )
+        secret = await self._is_secret_field(locator)
         self._memory.log_action(
             {
                 "type": "fill",
                 "target": self._target_meta(target),
                 "length": len(text),
-                "value": text,
+                # Never keep typed passwords / card numbers / OTPs in memory or SQLite.
+                "value": "***" if secret else text,
             }
         )
 
@@ -1250,6 +1262,15 @@ class Page:
             if self._humanize.enabled:
                 await asyncio.sleep(random.uniform(0.005, 0.015))
         self._mouse_pos = end
+
+    @staticmethod
+    async def _is_secret_field(locator: Any) -> bool:
+        """True when the element is a password / card / one-time-code input (fail closed)."""
+        try:
+            return bool(await locator.evaluate(_SECRET_FIELD_JS))
+        except Exception:
+            # If we cannot inspect the element, do not risk logging a secret.
+            return True
 
     @staticmethod
     def _target_meta(target: int | Element | str) -> Any:

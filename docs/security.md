@@ -15,6 +15,13 @@ Scope: library-level agent browser (Python + Playwright). Not a multi-tenant Saa
 
 1. **Session isolation** — Each `Browser` uses its own Playwright context.
 2. **Secret masking** — `MemoryStore` redacts password/token-like keys in logs/summaries.
+   - `Page.fill()` logs `***` instead of the typed value for `type=password` inputs and for
+     `autocomplete` `current-password`, `new-password`, `one-time-code`, `cc-number`, `cc-csc`
+     (fails closed: if the element can't be inspected, the value is masked).
+   - Semantic snapshots report such inputs with `value="***"` (or `""` when empty) and never
+     put the typed value in `text` or the `value` attribute, so it cannot reach LLM context.
+   - Visited URLs are stored with `user:pass@` and sensitive query values
+     (`?access_token=`, `client_secret=`, `X-Amz-Signature=` ...) replaced by `***`.
 3. **OCR privacy** — Local Tesseract preferred; no default cloud OCR.
 4. **Humanize ethics** — Documented limits; not a CAPTCHA bypass tool (`docs/m8-antibot.md`).
 5. **robots.txt flag** — `BrowserConfig.respect_robots_txt` (policy hook for callers).

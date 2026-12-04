@@ -10,6 +10,7 @@ from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 
 class MemoryStore:
@@ -19,7 +20,19 @@ class MemoryStore:
     Sensitive keys (password, secret, token, …) are masked in history logs.
     """
 
-    SENSITIVE_KEYWORDS = ("password", "passwd", "secret", "token", "api_key", "credit")
+    SENSITIVE_KEYWORDS = (
+        "password",
+        "passwd",
+        "secret",
+        "token",
+        "api_key",
+        "apikey",
+        "credit",
+        "credential",  # e.g. X-Amz-Credential in presigned URLs
+        "signature",  # e.g. X-Amz-Signature
+        "cvv",
+        "cvc",
+    )
 
     def __init__(
         self,
@@ -136,6 +149,9 @@ class MemoryStore:
 
     def delete(self, key: str) -> None:
         self._kv.pop(key, None)
+        if key.startswith("form:"):
+            # Keep the form index in step with the KV entry that backs it.
+            self._forms.pop(key[len("form:") :], None)
         if self._db_path:
             with self._connect() as conn:
                 conn.execute(
@@ -161,7 +177,29 @@ class MemoryStore:
                     (self.session_id, safe["timestamp"], json.dumps(safe, default=str)),
                 )
 
+    @classmethod
+    def mask_url(cls, url: str) -> str:
+        """Hide ``user:pass@`` credentials and sensitive query values (``?token=...``) in a URL."""
+        try:
+            parts = urlsplit(url)
+        except ValueError:
+            return url
+        netloc = parts.netloc
+        if "@" in netloc:
+            netloc = "***@" + netloc.rsplit("@", 1)[1]
+        query = parts.query
+        if query:
+            pairs = parse_qsl(query, keep_blank_values=True)
+            if any(cls._is_sensitive(k) for k, _ in pairs):
+                query = urlencode(
+                    [(k, "***" if cls._is_sensitive(k) else v) for k, v in pairs], safe="*"
+                )
+        if netloc == parts.netloc and query == parts.query:
+            return url
+        return urlunsplit((parts.scheme, netloc, parts.path, query, parts.fragment))
+
     def log_url(self, url: str) -> None:
+        url = self.mask_url(url)
         entry = {"url": url, "timestamp": time.time()}
         self._urls.append(entry)
         if self._db_path:
@@ -191,7 +229,8 @@ class MemoryStore:
         return {
             "session_id": self.session_id,
             "kv": public_kv,
-            "recent_actions": self._actions[-max_actions:],
+            # [-0:] would return *every* action, so handle max_actions <= 0 explicitly.
+            "recent_actions": self._actions[-max_actions:] if max_actions > 0 else [],
             "visited_urls": [u["url"] if isinstance(u, dict) else u for u in self._urls][-50:],
             "forms": self._forms,
         }

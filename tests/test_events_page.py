@@ -43,10 +43,8 @@ async def page():
 
 @pytest.mark.asyncio
 async def test_snapshot_diff_after_action(page):
-    snap1 = await page.snapshot()
-    assert page.last_diff is not None
-    # first snapshot baseline — empty-ish diff
-    assert page.last_diff.is_empty or page.last_diff.added == [] or True
+    await page.snapshot()
+    assert page.last_diff is not None  # baseline diff exists after the first snapshot
 
     await page.click("#add")
     snap2 = await page.snapshot()
@@ -67,8 +65,8 @@ async def test_action_emits_click_event(page):
     types = [
         e.event.value if hasattr(e.event, "value") else e.event for e in seen
     ]
+    # NAVIGATION is not asserted: set_content navigated before the handler was registered.
     assert EventType.ELEMENT_CLICKED.value in types
-    assert EventType.NAVIGATION.value in types or True  # set_content already navigated
 
 
 @pytest.mark.asyncio
