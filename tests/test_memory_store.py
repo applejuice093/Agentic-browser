@@ -52,3 +52,54 @@ def test_non_json_values_are_persisted_as_text(tmp_path):
     again = MemoryStore("s1", db_path=tmp_path / "mem.db")
     assert again.get("when") == "2026-01-02 03:04:05"
     assert again.actions()[0]["path"] == "/tmp/file.txt"
+
+
+def test_memory_summary_max_actions_zero_returns_none():
+    mem = MemoryStore("s0")
+    for i in range(3):
+        mem.log_action({"type": "click", "ref": i})
+    assert mem.memory_summary(max_actions=0)["recent_actions"] == []
+    assert [a["ref"] for a in mem.memory_summary(max_actions=2)["recent_actions"]] == [1, 2]
+
+
+def test_delete_form_key_drops_form(tmp_path):
+    mem = MemoryStore("s1", db_path=tmp_path / "mem.db")
+    mem.remember_form("login", {"user": "a", "password": "p"})
+    assert mem.summary()["forms"] == ["login"]
+    mem.delete("form:login")
+    assert mem.summary()["forms"] == []
+    assert MemoryStore("s1", db_path=tmp_path / "mem.db").summary()["forms"] == []
+
+
+@pytest.mark.parametrize(
+    "url,expected",
+    [
+        ("https://a.com/x?q=1&access_token=abc&page=2", "https://a.com/x?q=1&access_token=***&page=2"),
+        ("https://user:pw@a.com/path", "https://***@a.com/path"),
+        ("https://a.com/p?q=shoes#frag", "https://a.com/p?q=shoes#frag"),
+        (
+            "https://b.s3.amazonaws.com/f?X-Amz-Credential=AK%2F1&X-Amz-Signature=deadbeef",
+            "https://b.s3.amazonaws.com/f?X-Amz-Credential=***&X-Amz-Signature=***",
+        ),
+        ("about:blank", "about:blank"),
+    ],
+)
+def test_mask_url(url, expected):
+    assert MemoryStore.mask_url(url) == expected
+
+
+def test_log_url_persists_masked_url(tmp_path):
+    db = tmp_path / "mem.db"
+    MemoryStore("s1", db_path=db).log_url("https://a.com/cb?code=1&client_secret=xyz")
+    urls = MemoryStore("s1", db_path=db).summary()["urls"]
+    assert urls == ["https://a.com/cb?code=1&client_secret=***"]
+
+
+@pytest.mark.parametrize("key", ["cvv", "card_cvc", "apiKey", "X-Amz-Signature", "aws_credential"])
+def test_extra_sensitive_keys_are_masked(key):
+    assert MemoryStore.mask_value(key, "v") == "***"
+
+
+def test_ordinary_keys_are_not_masked():
+    assert MemoryStore.mask_value("author", "Ann") == "Ann"
+    assert MemoryStore.mask_value("query", "shoes") == "shoes"
