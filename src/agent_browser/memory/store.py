@@ -136,6 +136,9 @@ class MemoryStore:
 
     def delete(self, key: str) -> None:
         self._kv.pop(key, None)
+        if key.startswith("form:"):
+            # Keep the form index in step with the KV entry that backs it.
+            self._forms.pop(key[len("form:") :], None)
         if self._db_path:
             with self._connect() as conn:
                 conn.execute(
