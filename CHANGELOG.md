@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased — 2026-12-04 secret masking
+
+### Security
+
+- `Page.fill()` no longer stores typed passwords, card numbers, CVCs or one-time codes in the
+  action log / SQLite memory (logged as `***`; fails closed if the field can't be inspected)
+- Semantic snapshots redact password/card/OTP input values (`value`, `text`, `value` attribute)
+- `MemoryStore.log_url` masks `user:pass@` and sensitive query values; `apikey`, `credential`,
+  `signature`, `cvv`, `cvc` keys now count as sensitive
+
+### Fixes
+
+- `MemoryStore.memory_summary(max_actions=0)` returned the whole history; now returns none
+- `MemoryStore.delete("form:<name>")` also removes the form from `summary()["forms"]`
+
+### Tests
+
+- New `test_secret_masking.py` (browser) and more `test_memory_store.py` cases; removed
+  always-true `or True` assertions in `test_events_page.py`
+
 ## Unreleased — 2026-11-03 hardening
 
 ### Fixes
